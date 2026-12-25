@@ -1306,6 +1306,11 @@ export interface Settings {
   hospitalAddress: string;
   hospitalPhone: string;
   registrationNumber: string;
+  /**
+   * Print the hospital letterhead at the top of printouts (this device only).
+   * Off by default: receipts and other printouts have no header.
+   */
+  printLetterhead: boolean;
   deviceName: string;
   deviceId: string;
   role: Role;
@@ -1386,6 +1391,7 @@ export const defaultSettings = (): Settings => ({
   hospitalAddress: "",
   hospitalPhone: "",
   registrationNumber: "",
+  printLetterhead: false,
   deviceName: "This Device",
   deviceId: "",
   role: "Admin",

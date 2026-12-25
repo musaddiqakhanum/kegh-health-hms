@@ -251,6 +251,18 @@ function SettingsPage() {
               onChange={(e) => updateSettings({ deviceName: e.target.value })}
             />
           </Field>
+          <Field label="Letterhead on printouts">
+            <Select
+              value={settings.printLetterhead ? "yes" : "no"}
+              onChange={(e) => updateSettings({ printLetterhead: e.target.value === "yes" })}
+            >
+              <option value="no">No — receipts print without a header</option>
+              <option value="yes">Yes — print the hospital letterhead</option>
+            </Select>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Applies to every printout from this device. Off by default.
+            </p>
+          </Field>
           <Field label="Role">
             <Select
               value={user ? user.role : settings.role}
