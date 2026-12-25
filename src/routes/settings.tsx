@@ -256,11 +256,12 @@ function SettingsPage() {
               value={settings.printLetterhead ? "yes" : "no"}
               onChange={(e) => updateSettings({ printLetterhead: e.target.value === "yes" })}
             >
-              <option value="no">No — receipts print without a header</option>
+              <option value="no">No — leave the letterhead space blank</option>
               <option value="yes">Yes — print the hospital letterhead</option>
             </Select>
             <p className="mt-1 text-xs text-muted-foreground">
-              Applies to every printout from this device. Off by default.
+              Applies to every printout from this device. Off by default: the top space is kept
+              empty so the text lines up with pre-printed letterhead paper.
             </p>
           </Field>
           <Field label="Role">

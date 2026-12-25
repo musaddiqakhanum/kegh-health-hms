@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Printer, X } from "lucide-react";
 import { useHms } from "@/lib/hms/store";
 import { fmtDate } from "@/lib/hms/format";
+import { cn } from "@/lib/utils";
 import { Button } from "./ui";
 
 export function PrintOverlay({
@@ -40,15 +41,21 @@ export function PrintOverlay({
           </Button>
         </div>
 
-        {settings.printLetterhead ? (
-          <header className="mb-5 border-b-2 border-slate-800 pb-3">
-            <img
-              src="/letterhead.jpg"
-              alt="Dr. Kittur Eye & General Hospital letterhead"
-              className="w-full"
-            />
-          </header>
-        ) : null}
+        {/* Always takes the letterhead's height. When the switch is off it is hidden,
+            so the body starts at the same place as on the pre-printed letterhead paper. */}
+        <header
+          aria-hidden={!settings.printLetterhead}
+          className={cn(
+            "mb-5 border-b-2 border-slate-800 pb-3",
+            !settings.printLetterhead && "invisible",
+          )}
+        >
+          <img
+            src="/letterhead.jpg"
+            alt="Dr. Kittur Eye & General Hospital letterhead"
+            className="w-full"
+          />
+        </header>
 
         <div className="mb-4 flex items-baseline justify-between">
           <h2 className="text-base font-semibold">{title}</h2>
