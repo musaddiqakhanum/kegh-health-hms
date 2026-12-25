@@ -10,6 +10,7 @@ import { claimQueueStats } from "@/lib/hms/claims";
 import { otDayStats } from "@/lib/hms/ot";
 import { Button, Card, DataTable, PageHeader, Td } from "@/components/hms/ui";
 import { PrintOverlay } from "@/components/hms/PrintOverlay";
+import { DeskBillCard } from "@/components/hms/DeskBillCard";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -102,6 +103,8 @@ function Dashboard() {
         {isAdmin ? <Stat label="Staff on roll" value={stats.staffOnRoll} /> : null}
         {isAdmin ? <Stat label="Salaries this month" value={money(stats.salaryThisMonth)} /> : null}
       </div>
+
+      <DeskBillCard />
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">

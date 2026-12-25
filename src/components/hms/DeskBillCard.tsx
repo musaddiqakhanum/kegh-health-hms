@@ -1,0 +1,401 @@
+import { useEffect, useMemo, useState } from "react";
+import { FilePlus, Printer, Save, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { useHms } from "@/lib/hms/store";
+import { fmtDate, money, todayISO } from "@/lib/hms/format";
+import {
+  draftFields,
+  draftProblem,
+  grandTotal,
+  isUsedLine,
+  lineAmount,
+  nextDeskBillNo,
+  recentDeskBills,
+  sameDraft,
+  sortedPresets,
+  subtotal,
+  toAmount,
+  type DeskBillDraft,
+} from "@/lib/hms/desk-bills";
+import type { BillPreset, DeskBill, DeskBillItem } from "@/lib/hms/types";
+import { Button, Card, DataTable, Field, Input, Select, Td } from "./ui";
+import { PrintOverlay } from "./PrintOverlay";
+import { confirmDelete } from "./pickers";
+
+/** The bill on screen. `id` is set once the bill has been saved (numbered). */
+interface Draft extends DeskBillDraft {
+  id: string | null;
+  number: string;
+}
+
+const newLine = (): DeskBillItem => ({
+  id: crypto.randomUUID(),
+  description: "",
+  quantity: 1,
+  rate: 0,
+});
+
+function blankDraft(): Draft {
+  return {
+    id: null,
+    number: "",
+    patientName: "",
+    date: todayISO(),
+    items: [newLine()],
+    discount: 0,
+    tax: 0,
+  };
+}
+
+/** Blank for zero, so a cleared field stays empty while typing. */
+const shown = (n: number) => (n === 0 ? "" : String(n));
+
+/**
+ * Quick bill for the home page. Lines, discount and tax can be changed at any
+ * time and the total follows at once. Press "Save bill" to number it; a saved
+ * bill is then saved again after each edit. Shared by all staff through the
+ * room's sync and the Google Drive backup.
+ */
+export function DeskBillCard() {
+  const { state, upsert, remove } = useHms();
+  const [draft, setDraft] = useState<Draft>(blankDraft);
+  const [presetId, setPresetId] = useState("");
+  const [presetName, setPresetName] = useState("");
+  const [printing, setPrinting] = useState(false);
+
+  const stored = draft.id ? state.deskBills[draft.id] : undefined;
+  const problem = draftProblem(draft);
+  const total = grandTotal(draft.items, draft.discount, draft.tax);
+  const presets = useMemo(() => sortedPresets(state.billPresets), [state.billPresets]);
+  const recent = useMemo(() => recentDeskBills(state.deskBills, 8), [state.deskBills]);
+
+  // Autosave: a saved bill is written again shortly after each edit, once it is complete.
+  useEffect(() => {
+    const id = draft.id;
+    if (!id || sameDraft(draft, stored) || draftProblem(draft)) return;
+    const t = window.setTimeout(() => {
+      upsert<DeskBill>("deskBills", { id, ...draftFields(draft) });
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [draft, stored, upsert]);
+
+  const patch = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
+  const setLine = (lineId: string, p: Partial<DeskBillItem>) =>
+    setDraft((d) => ({
+      ...d,
+      items: d.items.map((it) => (it.id === lineId ? { ...it, ...p } : it)),
+    }));
+  const removeLine = (lineId: string) =>
+    setDraft((d) => ({
+      ...d,
+      items: d.items.length > 1 ? d.items.filter((it) => it.id !== lineId) : [newLine()],
+    }));
+
+  const saveNew = () => {
+    const why = draftProblem(draft);
+    if (why) {
+      toast.error(why);
+      return;
+    }
+    const year = Number(draft.date.slice(0, 4));
+    const number = nextDeskBillNo(state.deskBills, year);
+    const id = upsert<DeskBill>("deskBills", { number, ...draftFields(draft) });
+    patch({ id, number });
+    toast.success(`Bill ${number} saved`);
+  };
+
+  const openBill = (b: DeskBill) =>
+    setDraft({
+      id: b.id,
+      number: b.number,
+      patientName: b.patientName,
+      date: b.date,
+      items: b.items.map((it) => ({ ...it })),
+      discount: b.discount,
+      tax: b.tax,
+    });
+
+  const loadPreset = () => {
+    const p = state.billPresets[presetId];
+    if (!p) {
+      toast.error("Choose a preset first");
+      return;
+    }
+    patch({
+      items: p.items.map((it) => ({ ...it, id: crypto.randomUUID() })),
+      discount: p.discount,
+      tax: p.tax,
+    });
+    toast.success(`Preset "${p.name}" loaded`);
+  };
+
+  const savePreset = () => {
+    const name = presetName.trim();
+    if (!name) {
+      toast.error("Give the preset a name");
+      return;
+    }
+    const fields = draftFields(draft);
+    if (fields.items.length === 0) {
+      toast.error("Add at least one line before saving a preset");
+      return;
+    }
+    // A preset with the same name is replaced, so names stay unique.
+    const existing = presets.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    const id = upsert<BillPreset>("billPresets", {
+      ...(existing ? { id: existing.id } : {}),
+      name,
+      items: fields.items,
+      discount: fields.discount,
+      tax: fields.tax,
+    });
+    setPresetId(id);
+    setPresetName("");
+    toast.success(existing ? `Preset "${name}" updated` : `Preset "${name}" saved`);
+  };
+
+  const deletePreset = () => {
+    const p = state.billPresets[presetId];
+    if (!p) {
+      toast.error("Choose a preset first");
+      return;
+    }
+    if (!confirmDelete(`preset "${p.name}"`)) return;
+    remove("billPresets", p.id);
+    setPresetId("");
+  };
+
+  const lines = draft.items.filter(isUsedLine);
+
+  let status: string;
+  if (draft.id) {
+    status = problem
+      ? `Not saved: ${problem}`
+      : `Saved as ${draft.number}. Edits save automatically.`;
+  } else {
+    status = "Not saved yet. Press Save bill to give it a number.";
+  }
+
+  return (
+    <Card className="p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Quick bill
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            {draft.number ? `Bill ${draft.number}` : "New bill"} · {status}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setDraft(blankDraft())}>
+            <FilePlus className="h-4 w-4" /> New bill
+          </Button>
+          <Button variant="outline" onClick={() => setPrinting(true)}>
+            <Printer className="h-4 w-4" /> Print
+          </Button>
+          {draft.id ? null : (
+            <Button onClick={saveNew}>
+              <Save className="h-4 w-4" /> Save bill
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <Field label="Name on bill" required>
+          <Input
+            value={draft.patientName}
+            onChange={(e) => patch({ patientName: e.target.value })}
+            placeholder="As it should print on the bill"
+          />
+        </Field>
+        <Field label="Bill date" required>
+          <Input type="date" value={draft.date} onChange={(e) => patch({ date: e.target.value })} />
+        </Field>
+      </div>
+
+      <div className="mt-4 space-y-2">
+        <div className="hidden gap-2 text-xs font-medium uppercase text-muted-foreground md:grid md:grid-cols-[1fr_6rem_8rem_8rem_2.5rem]">
+          <span>Description</span>
+          <span>Qty</span>
+          <span>Rate (₹)</span>
+          <span className="text-right">Amount</span>
+          <span />
+        </div>
+        {draft.items.map((it, i) => (
+          <div
+            key={it.id}
+            className="grid grid-cols-2 gap-2 md:grid-cols-[1fr_6rem_8rem_8rem_2.5rem]"
+          >
+            <Input
+              aria-label={`Line ${i + 1} description`}
+              className="col-span-2 md:col-span-1"
+              value={it.description}
+              onChange={(e) => setLine(it.id, { description: e.target.value })}
+              placeholder="Item or service"
+            />
+            <Input
+              aria-label={`Line ${i + 1} quantity`}
+              placeholder="Qty"
+              type="number"
+              min="0"
+              step="1"
+              value={shown(it.quantity)}
+              onChange={(e) => setLine(it.id, { quantity: toAmount(e.target.value) })}
+            />
+            <Input
+              aria-label={`Line ${i + 1} rate`}
+              placeholder="Rate (₹)"
+              type="number"
+              min="0"
+              step="0.01"
+              value={shown(it.rate)}
+              onChange={(e) => setLine(it.id, { rate: toAmount(e.target.value) })}
+            />
+            <div className="flex items-center justify-end text-sm font-medium tabular-nums">
+              {money(lineAmount(it))}
+            </div>
+            <Button
+              variant="ghost"
+              aria-label={`Remove line ${i + 1}`}
+              className="px-2"
+              onClick={() => removeLine(it.id)}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        ))}
+        <Button variant="outline" onClick={() => patch({ items: [...draft.items, newLine()] })}>
+          Add line
+        </Button>
+      </div>
+
+      <div className="mt-4 grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Discount (₹)">
+            <Input
+              type="number"
+              min="0"
+              step="0.01"
+              value={shown(draft.discount)}
+              onChange={(e) => patch({ discount: toAmount(e.target.value) })}
+            />
+          </Field>
+          <Field label="Tax (₹)">
+            <Input
+              type="number"
+              min="0"
+              step="0.01"
+              value={shown(draft.tax)}
+              onChange={(e) => patch({ tax: toAmount(e.target.value) })}
+            />
+          </Field>
+        </div>
+        <div />
+        <div className="text-right text-sm">
+          <p className="text-muted-foreground">Subtotal {money(subtotal(draft.items))}</p>
+          <p className="text-lg font-semibold">Total {money(total)}</p>
+        </div>
+      </div>
+
+      <div className="mt-5 rounded-md border border-border bg-muted/30 p-3">
+        <p className="mb-2 text-sm font-medium">Presets</p>
+        <div className="grid gap-2 md:grid-cols-[1fr_auto_auto] md:items-end">
+          <Field label="Load a preset">
+            <Select value={presetId} onChange={(e) => setPresetId(e.target.value)}>
+              <option value="">Choose a preset…</option>
+              {presets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Button variant="outline" onClick={loadPreset} disabled={!presetId}>
+            Load
+          </Button>
+          <Button variant="ghost" onClick={deletePreset} disabled={!presetId}>
+            <Trash2 className="h-4 w-4" /> Delete preset
+          </Button>
+        </div>
+        <div className="mt-3 grid gap-2 md:grid-cols-[1fr_auto] md:items-end">
+          <Field label="Save the current lines as a preset">
+            <Input
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              placeholder="e.g. OPD consultation"
+            />
+          </Field>
+          <Button variant="outline" onClick={savePreset}>
+            Save preset
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-5">
+        <h4 className="mb-2 text-sm font-semibold text-muted-foreground">Recent quick bills</h4>
+        <DataTable
+          columns={["Bill no.", "Name on bill", "Date", "Amount"]}
+          rowCount={recent.length}
+          empty="No quick bills yet"
+        >
+          {recent.map((b) => (
+            <tr key={b.id} className="cursor-pointer hover:bg-muted/50" onClick={() => openBill(b)}>
+              <Td>{b.number}</Td>
+              <Td>{b.patientName}</Td>
+              <Td>{fmtDate(b.date)}</Td>
+              <Td>{money(grandTotal(b.items, b.discount, b.tax))}</Td>
+            </tr>
+          ))}
+        </DataTable>
+      </div>
+
+      <PrintOverlay open={printing} title="Bill" onClose={() => setPrinting(false)}>
+        <h2 className="mb-2 text-lg font-bold">Bill {draft.number || "(not numbered yet)"}</h2>
+        <p className="mb-4 text-sm">
+          <strong>Name:</strong> {draft.patientName || "—"} &nbsp; <strong>Date:</strong>{" "}
+          {fmtDate(draft.date)}
+        </p>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-slate-400 text-left">
+              <th className="py-1">Description</th>
+              <th className="py-1 text-right">Qty</th>
+              <th className="py-1 text-right">Rate</th>
+              <th className="py-1 text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((it) => (
+              <tr key={it.id} className="border-b border-slate-200">
+                <td className="py-1">{it.description}</td>
+                <td className="py-1 text-right">{it.quantity}</td>
+                <td className="py-1 text-right">{money(it.rate)}</td>
+                <td className="py-1 text-right">{money(lineAmount(it))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="mt-4 ml-auto w-64 text-sm">
+          <p className="flex justify-between">
+            <span>Subtotal</span>
+            <span>{money(subtotal(draft.items))}</span>
+          </p>
+          <p className="flex justify-between">
+            <span>Discount</span>
+            <span>{money(draft.discount)}</span>
+          </p>
+          <p className="flex justify-between">
+            <span>Tax</span>
+            <span>{money(draft.tax)}</span>
+          </p>
+          <p className="flex justify-between border-t border-slate-400 pt-1 font-bold">
+            <span>Total</span>
+            <span>{money(total)}</span>
+          </p>
+        </div>
+      </PrintOverlay>
+    </Card>
+  );
+}

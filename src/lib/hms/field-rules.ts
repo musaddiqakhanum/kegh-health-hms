@@ -33,6 +33,8 @@ const DOCTOR = "Doctor" as const;
 const LAB = "Lab" as const;
 const PHARMACY = "Pharmacy" as const;
 const BILLING = "Billing" as const;
+/** Every staff role. Admin is implicit and may write everything. */
+const ALL_STAFF = [RECEPTION, NURSING, DOCTOR, LAB, PHARMACY, BILLING] as const;
 
 /** Fields `names` that only Admin may write. */
 const ADMIN = (names: string): Grants => grant([], names);
@@ -117,6 +119,9 @@ export const FIELD_RULES: Record<string, Grants> = {
     ),
   ),
   payers: grant([BILLING], "name type code contact settlementDays active notes"),
+  // Quick bills (home page): every role may raise and edit them. Numbers are set once.
+  deskBills: grant(ALL_STAFF, "number patientName date items discount tax"),
+  billPresets: grant(ALL_STAFF, "name items discount tax"),
   claims: grant(
     [BILLING],
     "claimNo patientId visitId admissionId billId payerId payerName scheme policyNo date treatment admissionDate dischargeDate packageCode claimedAmount approvedAmount settledAmount patientShare status reference docs events notes preparedBy settledOn settlementRef settlementPosted",
@@ -175,4 +180,5 @@ export const FIELD_RULES: Record<string, Grants> = {
  */
 export const CREATE_ONLY_FIELDS: Record<string, readonly string[]> = {
   handoverNotes: ["author"],
+  deskBills: ["number"],
 };
