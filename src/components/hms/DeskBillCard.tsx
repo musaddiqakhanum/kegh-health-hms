@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { useHms } from "@/lib/hms/store";
 import { fmtDate, money, todayISO } from "@/lib/hms/format";
 import {
+  QUICK_BILL_DRAFT_KEY,
+  parseStoredDraft,
   draftFields,
   draftProblem,
   grandTotal,
@@ -15,18 +17,14 @@ import {
   sortedPresets,
   subtotal,
   toAmount,
-  type DeskBillDraft,
+  type QuickBillDraft,
 } from "@/lib/hms/desk-bills";
 import type { BillPreset, DeskBill, DeskBillItem } from "@/lib/hms/types";
 import { Button, Card, DataTable, Field, Input, Select, Td } from "./ui";
 import { PrintOverlay } from "./PrintOverlay";
 import { confirmDelete } from "./pickers";
 
-/** The bill on screen. `id` is set once the bill has been saved (numbered). */
-interface Draft extends DeskBillDraft {
-  id: string | null;
-  number: string;
-}
+type Draft = QuickBillDraft;
 
 const newLine = (): DeskBillItem => ({
   id: crypto.randomUUID(),
@@ -47,6 +45,22 @@ function blankDraft(): Draft {
   };
 }
 
+/** The draft kept on this device from last time, or a blank bill. */
+function loadDraft(): Draft {
+  if (typeof window === "undefined") return blankDraft();
+  try {
+    const restored = parseStoredDraft(window.localStorage.getItem(QUICK_BILL_DRAFT_KEY), () =>
+      crypto.randomUUID(),
+    );
+    return restored ?? blankDraft();
+  } catch {
+    return blankDraft();
+  }
+}
+
+/** A draft is worth a warning before it is thrown away: it has a name or a used line. */
+const hasContent = (d: Draft) => d.patientName.trim() !== "" || d.items.some(isUsedLine);
+
 /** Blank for zero, so a cleared field stays empty while typing. */
 const shown = (n: number) => (n === 0 ? "" : String(n));
 
@@ -58,10 +72,19 @@ const shown = (n: number) => (n === 0 ? "" : String(n));
  */
 export function DeskBillCard() {
   const { state, upsert, remove } = useHms();
-  const [draft, setDraft] = useState<Draft>(blankDraft);
+  const [draft, setDraft] = useState<Draft>(loadDraft);
   const [presetId, setPresetId] = useState("");
   const [presetName, setPresetName] = useState("");
   const [printing, setPrinting] = useState(false);
+
+  // Keep the bill on screen on this device, so a reload or a visit elsewhere does not lose it.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(QUICK_BILL_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // Storage full or blocked: the bill stays on screen; saving it still works.
+    }
+  }, [draft]);
 
   const stored = draft.id ? state.deskBills[draft.id] : undefined;
   const problem = draftProblem(draft);
@@ -90,6 +113,17 @@ export function DeskBillCard() {
       ...d,
       items: d.items.length > 1 ? d.items.filter((it) => it.id !== lineId) : [newLine()],
     }));
+
+  const startNew = () => {
+    if (
+      !draft.id &&
+      hasContent(draft) &&
+      !window.confirm("Discard the unsaved draft and start a new bill?")
+    ) {
+      return;
+    }
+    setDraft(blankDraft());
+  };
 
   const saveNew = () => {
     const why = draftProblem(draft);
@@ -169,11 +203,9 @@ export function DeskBillCard() {
 
   let status: string;
   if (draft.id) {
-    status = problem
-      ? `Not saved: ${problem}`
-      : `Saved as ${draft.number}. Edits save automatically.`;
+    status = problem ? `Not saved: ${problem}` : `Saved. Edits save automatically.`;
   } else {
-    status = "Not saved yet. Press Save bill to give it a number.";
+    status = "Draft. Press Save bill to give it a number. The draft stays on this device.";
   }
 
   return (
@@ -184,11 +216,12 @@ export function DeskBillCard() {
             Quick bill
           </h3>
           <p className="text-xs text-muted-foreground">
-            {draft.number ? `Bill ${draft.number}` : "New bill"} · {status}
+            {draft.number ? `Bill ${draft.number}` : "New bill"} · Date {fmtDate(draft.date)} ·{" "}
+            {status}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setDraft(blankDraft())}>
+          <Button variant="outline" onClick={startNew}>
             <FilePlus className="h-4 w-4" /> New bill
           </Button>
           <Button variant="outline" onClick={() => setPrinting(true)}>

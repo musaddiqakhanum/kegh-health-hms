@@ -152,6 +152,31 @@ check(
   db.recentDeskBills(bills, 2).map((b) => b.number).join("|") === "KEGH-2026-0010|KEGH-2026-0009",
 );
 
+// The draft kept on this device: it survives a reload, and damaged data is ignored.
+const kept = {
+  id: null,
+  number: "",
+  patientName: "Ravi Kumar",
+  date: "2026-10-11",
+  items: [line("a", "OPD consultation", 1, 300)],
+  discount: 0,
+  tax: 0,
+};
+const back = db.parseStoredDraft(JSON.stringify(kept));
+check("draft: a stored draft comes back", back !== null && back.patientName === "Ravi Kumar");
+check("draft: its lines come back", back.items.length === 1 && back.items[0].rate === 300);
+check("draft: nothing stored means no draft", db.parseStoredDraft(null) === null);
+check("draft: broken JSON is ignored", db.parseStoredDraft("{not json") === null);
+check("draft: a non-object is ignored", db.parseStoredDraft("42") === null);
+check("draft: a bad date is ignored", db.parseStoredDraft(JSON.stringify({ ...kept, date: "11/10/2026" })) === null);
+check("draft: missing lines is ignored", db.parseStoredDraft(JSON.stringify({ ...kept, items: "x" })) === null);
+const savedDraft = db.parseStoredDraft(JSON.stringify({ ...kept, id: "s9", number: "KEGH-2026-0003" }));
+check("draft: a saved bill keeps its id and number", savedDraft.id === "s9" && savedDraft.number === "KEGH-2026-0003");
+const emptyLines = db.parseStoredDraft(JSON.stringify({ ...kept, items: [] }), () => "new-id");
+check("draft: no lines gets one blank line", emptyLines.items.length === 1 && emptyLines.items[0].id === "new-id");
+const junk = db.parseStoredDraft(JSON.stringify({ ...kept, items: [null, "x", line("b", "Dressing", "2", "75.5")] }));
+check("draft: junk lines are dropped and numbers are read", junk.items.length === 1 && junk.items[0].quantity === 2 && junk.items[0].rate === 75.5);
+
 console.log(
   failures === 0 ? "\nAll quick bill smoke tests passed." : `\n${failures} test(s) FAILED`,
 );

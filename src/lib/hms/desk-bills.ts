@@ -18,6 +18,58 @@ export interface DeskBillDraft {
   tax: number;
 }
 
+/** The bill on screen. `id` is set once it has been saved (numbered). */
+export interface QuickBillDraft extends DeskBillDraft {
+  id: string | null;
+  number: string;
+}
+
+/** Device-local key for the bill on screen, so a draft survives reloads. */
+export const QUICK_BILL_DRAFT_KEY = "kegh-hms-quick-bill-draft";
+
+/**
+ * Read the stored draft. Anything that does not have the right shape is
+ * ignored (null), so a damaged value can never break the home page.
+ */
+export function parseStoredDraft(
+  raw: string | null,
+  newId: () => string = () => "line",
+): QuickBillDraft | null {
+  if (!raw) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o["patientName"] !== "string" || typeof o["date"] !== "string") return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(o["date"])) return null;
+  if (!Array.isArray(o["items"])) return null;
+  const items: DeskBillItem[] = o["items"].flatMap((it: unknown) => {
+    if (!it || typeof it !== "object") return [];
+    const r = it as Record<string, unknown>;
+    return [
+      {
+        id: typeof r["id"] === "string" && r["id"] ? r["id"] : newId(),
+        description: typeof r["description"] === "string" ? r["description"] : "",
+        quantity: toAmount(r["quantity"]),
+        rate: toAmount(r["rate"]),
+      },
+    ];
+  });
+  return {
+    id: typeof o["id"] === "string" && o["id"] ? o["id"] : null,
+    number: typeof o["number"] === "string" ? o["number"] : "",
+    patientName: o["patientName"],
+    date: o["date"],
+    items: items.length > 0 ? items : [{ id: newId(), description: "", quantity: 1, rate: 0 }],
+    discount: toAmount(o["discount"]),
+    tax: toAmount(o["tax"]),
+  };
+}
+
 /** Round to paise so that sums of rupee amounts never drift. */
 export function roundMoney(n: number): number {
   const v = Number.isFinite(n) ? n : 0;
