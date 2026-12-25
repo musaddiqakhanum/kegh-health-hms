@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FilePlus, Printer, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useHms } from "@/lib/hms/store";
@@ -92,15 +92,36 @@ export function DeskBillCard() {
   const presets = useMemo(() => sortedPresets(state.billPresets), [state.billPresets]);
   const recent = useMemo(() => recentDeskBills(state.deskBills, 8), [state.deskBills]);
 
+  // Write a saved bill when its editable fields differ from the stored record.
+  // The number is written too, so a bill recreated from a restored draft keeps it.
+  const writeBill = useCallback(
+    (d: Draft, current: DeskBill | undefined) => {
+      if (!d.id || draftProblem(d) || sameDraft(d, current)) return;
+      upsert<DeskBill>("deskBills", { id: d.id, number: d.number, ...draftFields(d) });
+    },
+    [upsert],
+  );
+
   // Autosave: a saved bill is written again shortly after each edit, once it is complete.
   useEffect(() => {
-    const id = draft.id;
-    if (!id || sameDraft(draft, stored) || draftProblem(draft)) return;
-    const t = window.setTimeout(() => {
-      upsert<DeskBill>("deskBills", { id, ...draftFields(draft) });
-    }, 400);
+    const t = window.setTimeout(() => writeBill(draft, stored), 400);
     return () => window.clearTimeout(t);
-  }, [draft, stored, upsert]);
+  }, [draft, stored, writeBill]);
+
+  // Latest state for the unmount flush below.
+  const latest = useRef({ draft, stored });
+  useEffect(() => {
+    latest.current = { draft, stored };
+  }, [draft, stored]);
+
+  // Leaving the page within the autosave pause must not lose the last edit.
+  useEffect(
+    () => () => {
+      const { draft: d, stored: s } = latest.current;
+      writeBill(d, s);
+    },
+    [writeBill],
+  );
 
   const patch = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
   const setLine = (lineId: string, p: Partial<DeskBillItem>) =>
@@ -122,6 +143,7 @@ export function DeskBillCard() {
     ) {
       return;
     }
+    writeBill(draft, stored);
     setDraft(blankDraft());
   };
 
@@ -138,7 +160,17 @@ export function DeskBillCard() {
     toast.success(`Bill ${number} saved`);
   };
 
-  const openBill = (b: DeskBill) =>
+  const openBill = (b: DeskBill) => {
+    if (b.id === draft.id) return;
+    if (
+      !draft.id &&
+      hasContent(draft) &&
+      !window.confirm("Discard the unsaved draft and open this bill?")
+    ) {
+      return;
+    }
+    // Finish the edit on the bill being left before its autosave pause ends.
+    writeBill(draft, stored);
     setDraft({
       id: b.id,
       number: b.number,
@@ -148,6 +180,7 @@ export function DeskBillCard() {
       discount: b.discount,
       tax: b.tax,
     });
+  };
 
   const loadPreset = () => {
     const p = state.billPresets[presetId];
