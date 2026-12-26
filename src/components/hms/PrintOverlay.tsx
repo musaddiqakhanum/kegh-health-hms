@@ -42,19 +42,24 @@ export function PrintOverlay({
           </Button>
         </div>
 
-        {/* Always takes the letterhead's height. When the switch is off it is hidden,
-            so the body starts at the same place as on the pre-printed letterhead paper. */}
+        {/* Always takes the letterhead's height. When the switch is off the picture and the
+            rule under it are made transparent (not hidden): the print stylesheet forces
+            visibility on everything in the overlay, so only opacity reliably blanks them on paper.
+            The body then starts at the same place as on the pre-printed letterhead paper. */}
         <header
           aria-hidden={!settings.printLetterhead}
           className={cn(
-            "mb-5 border-b-2 border-slate-800 pb-3",
-            !settings.printLetterhead && "invisible",
+            "mb-5 border-b-2 pb-3",
+            settings.printLetterhead ? "border-slate-800" : "border-transparent",
           )}
         >
           <img
             src={settings.letterheadImage || DEFAULT_LETTERHEAD}
             alt="Printout header"
-            className="mx-auto block max-w-full object-contain"
+            className={cn(
+              "mx-auto block max-w-full object-contain",
+              !settings.printLetterhead && "opacity-0",
+            )}
             style={letterheadStyle(settings)}
           />
         </header>
