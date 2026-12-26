@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Printer, X } from "lucide-react";
 import { useHms } from "@/lib/hms/store";
 import { DEFAULT_LETTERHEAD, letterheadStyle } from "@/lib/hms/letterhead";
@@ -27,8 +28,10 @@ export function PrintOverlay({
 
   if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4">
+  // Rendered directly under <body>, so printing can hide the rest of the app completely.
+  // Otherwise the hidden app still takes up page height and prints blank pages.
+  return createPortal(
+    <div id="print-frame" className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4">
       <div
         id="print-overlay"
         className="mx-auto max-w-4xl rounded-lg bg-white p-8 text-slate-900 shadow-xl"
@@ -73,6 +76,7 @@ export function PrintOverlay({
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
