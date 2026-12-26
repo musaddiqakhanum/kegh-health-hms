@@ -87,19 +87,27 @@
 }
 
 @media print {
-  body * {
-    visibility: hidden !important;
+  /* Only the printout is printed: everything else under <body> is removed from the page.
+     The printout is a direct child of <body> (see PrintOverlay). */
+  body > *:not(#print-frame) {
+    display: none !important;
   }
 
-  #print-overlay,
-  #print-overlay * {
-    visibility: visible !important;
+  /* The frame is position: fixed on screen. Browsers repeat fixed content on every
+     printed page, so in print it becomes a normal block at the top of the page. */
+  #print-frame {
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    height: auto !important;
+    background: #fff !important;
+    padding: 0 !important;
+    overflow: visible !important;
   }
 
   #print-overlay {
-    position: absolute !important;
-    inset: 0 !important;
-    background: #fff !important;
+    position: static !important;
+    max-width: none !important;
     padding: 0 !important;
     overflow: visible !important;
   }
