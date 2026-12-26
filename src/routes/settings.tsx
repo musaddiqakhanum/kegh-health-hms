@@ -25,6 +25,7 @@ import {
 } from "@/lib/hms/types";
 import { COMMON_PROCEDURES } from "@/lib/hms/ot";
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select } from "@/components/hms/ui";
+import { DEFAULT_LETTERHEAD } from "@/lib/hms/letterhead";
 import { AdminOnly } from "@/components/hms/gate";
 import {
   isValidPin,
@@ -251,6 +252,20 @@ function SettingsPage() {
               onChange={(e) => updateSettings({ deviceName: e.target.value })}
             />
           </Field>
+          <Field label="Letterhead on printouts">
+            <Select
+              value={settings.printLetterhead ? "yes" : "no"}
+              onChange={(e) => updateSettings({ printLetterhead: e.target.value === "yes" })}
+            >
+              <option value="no">No — leave the letterhead space blank</option>
+              <option value="yes">Yes — print the hospital letterhead</option>
+            </Select>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Applies to every printout from this device. Off by default: the top space is kept
+              empty so the text lines up with pre-printed letterhead paper.
+            </p>
+          </Field>
+          <LetterheadPicture />
           <Field label="Role">
             <Select
               value={user ? user.role : settings.role}
@@ -1065,5 +1080,118 @@ function DevicePinsCard({ requireLogin }: { requireLogin: boolean }) {
         </div>
       )}
     </Card>
+  );
+}
+
+/** Longest side of a stored header picture, in pixels (keeps the saved copy small). */
+const LETTERHEAD_MAX_PX = 1600;
+/** Largest saved header picture, as a data-URL length (about 1.1 MB of JPEG). */
+const LETTERHEAD_MAX_CHARS = 1_500_000;
+
+/** Reads a picture file, flattens it onto white and returns a JPEG data URL. */
+function readPicture(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, LETTERHEAD_MAX_PX / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const ctx = canvas.getContext("2d");
+      URL.revokeObjectURL(url);
+      if (!ctx) {
+        reject(new Error("This picture could not be read"));
+        return;
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("That file is not a picture"));
+    };
+    img.src = url;
+  });
+}
+
+/** Header picture, its size on paper, and the choice to go back to the KEGH letterhead. */
+function LetterheadPicture() {
+  const { settings, updateSettings } = useHms();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const data = await readPicture(file);
+      if (data.length > LETTERHEAD_MAX_CHARS) {
+        toast.error("That picture is too large. Choose a smaller one.");
+        return;
+      }
+      updateSettings({ letterheadImage: data });
+      toast.success("Header picture saved on this device");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  return (
+    <div className="space-y-3 sm:col-span-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex h-16 w-48 items-center justify-center rounded border bg-white p-1">
+          <img
+            src={settings.letterheadImage || DEFAULT_LETTERHEAD}
+            alt="Header preview"
+            className="max-h-full max-w-full object-contain"
+          />
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => void pick(e.target.files?.[0])}
+        />
+        <Button variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
+          <Upload className="h-4 w-4" />{" "}
+          {settings.letterheadImage ? "Change picture" : "Use another picture"}
+        </Button>
+        {settings.letterheadImage ? (
+          <Button variant="ghost" onClick={() => updateSettings({ letterheadImage: "" })}>
+            Use the KEGH letterhead
+          </Button>
+        ) : null}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Header width (% of page, 40–100)">
+          <Input
+            type="number"
+            min={40}
+            max={100}
+            value={settings.letterheadWidthPct}
+            onChange={(e) => updateSettings({ letterheadWidthPct: Number(e.target.value) })}
+          />
+        </Field>
+        <Field label="Header height (mm, 0 = keep proportions)">
+          <Input
+            type="number"
+            min={0}
+            max={120}
+            value={settings.letterheadHeightMm}
+            onChange={(e) => updateSettings({ letterheadHeightMm: Number(e.target.value) })}
+          />
+        </Field>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        The picture is saved on this device only. Sizes are applied when printing.
+      </p>
+    </div>
   );
 }

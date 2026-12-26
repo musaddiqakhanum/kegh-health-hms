@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { Printer, X } from "lucide-react";
 import { useHms } from "@/lib/hms/store";
+import { DEFAULT_LETTERHEAD, letterheadStyle } from "@/lib/hms/letterhead";
 import { fmtDate } from "@/lib/hms/format";
+import { cn } from "@/lib/utils";
 import { Button } from "./ui";
-import keghLogo from "@/assets/kegh-logo.png.asset.json";
 
 export function PrintOverlay({
   open,
@@ -41,26 +42,21 @@ export function PrintOverlay({
           </Button>
         </div>
 
-        <header className="mb-5 flex items-center gap-4 border-b-2 border-slate-800 pb-3">
+        {/* Always takes the letterhead's height. When the switch is off it is hidden,
+            so the body starts at the same place as on the pre-printed letterhead paper. */}
+        <header
+          aria-hidden={!settings.printLetterhead}
+          className={cn(
+            "mb-5 border-b-2 border-slate-800 pb-3",
+            !settings.printLetterhead && "invisible",
+          )}
+        >
           <img
-            src={keghLogo.url}
-            alt=""
-            width={64}
-            height={64}
-            className="h-16 w-16 object-contain"
+            src={settings.letterheadImage || DEFAULT_LETTERHEAD}
+            alt="Printout header"
+            className="mx-auto block max-w-full object-contain"
+            style={letterheadStyle(settings)}
           />
-          <div className="flex-1 text-center">
-            <h1 className="text-xl font-bold uppercase tracking-wide">
-              {settings.hospitalName || "KEGH LLP"}
-            </h1>
-            {settings.hospitalAddress ? (
-              <p className="text-sm">{settings.hospitalAddress}</p>
-            ) : null}
-            <p className="text-sm">
-              {settings.hospitalPhone ? `Phone: ${settings.hospitalPhone}` : ""}
-              {settings.registrationNumber ? ` · Reg. No: ${settings.registrationNumber}` : ""}
-            </p>
-          </div>
         </header>
 
         <div className="mb-4 flex items-baseline justify-between">

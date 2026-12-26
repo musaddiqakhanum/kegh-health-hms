@@ -515,6 +515,47 @@ export interface Bill {
   createdAt: number;
 }
 
+/* ------------------------------------------------- quick bill (home page) */
+
+/** One line on a quick bill. Amount = quantity × rate, worked out on screen. */
+export interface DeskBillItem {
+  id: ID;
+  description: string;
+  quantity: number;
+  rate: number;
+}
+
+/**
+ * A quick bill raised from the home page. It is not linked to a patient or a
+ * visit, so it does not count in billing reports, collections or dues.
+ * Numbered KEGH-<year>-<4 digits> when first saved; the number never changes.
+ */
+export interface DeskBill {
+  id: ID;
+  /** Bill number, e.g. KEGH-2026-0001. Set once, when the bill is first saved. */
+  number: string;
+  /** Name as it prints on the bill. Not linked to a patient record. */
+  patientName: string;
+  /** Bill date (YYYY-MM-DD). */
+  date: string;
+  items: DeskBillItem[];
+  /** Flat discount on the subtotal (₹). */
+  discount: number;
+  /** Tax added after discount (₹). */
+  tax: number;
+  createdAt: number;
+}
+
+/** A reusable set of bill lines, shared by everyone on the hospital room. */
+export interface BillPreset {
+  id: ID;
+  name: string;
+  items: DeskBillItem[];
+  discount: number;
+  tax: number;
+  createdAt: number;
+}
+
 /** Payment modes offered on bills and claim settlements. */
 export const BILL_PAYMENT_MODES: string[] = [
   "Cash",
@@ -1139,6 +1180,8 @@ export type Collection =
   | "batches"
   | "grns"
   | "bills"
+  | "deskBills"
+  | "billPresets"
   | "payers"
   | "claims"
   | "surgeries"
@@ -1171,6 +1214,8 @@ export const COLLECTIONS: Collection[] = [
   "batches",
   "grns",
   "bills",
+  "deskBills",
+  "billPresets",
   "payers",
   "claims",
   "surgeries",
@@ -1203,6 +1248,8 @@ export interface HmsState {
   batches: Record<ID, StockBatch>;
   grns: Record<ID, Grn>;
   bills: Record<ID, Bill>;
+  deskBills: Record<ID, DeskBill>;
+  billPresets: Record<ID, BillPreset>;
   payers: Record<ID, Payer>;
   claims: Record<ID, Claim>;
   surgeries: Record<ID, Surgery>;
@@ -1259,6 +1306,20 @@ export interface Settings {
   hospitalAddress: string;
   hospitalPhone: string;
   registrationNumber: string;
+  /**
+   * Print the hospital letterhead at the top of printouts (this device only).
+   * Off by default: receipts and other printouts have no header.
+   */
+  printLetterhead: boolean;
+  /**
+   * Custom header picture as a data URL (this device only). Empty = the built-in
+   * KEGH letterhead (public/letterhead.jpg).
+   */
+  letterheadImage: string;
+  /** Header width, % of the printable width (40–100). */
+  letterheadWidthPct: number;
+  /** Header height in mm (0 = keep the picture's proportions). */
+  letterheadHeightMm: number;
   deviceName: string;
   deviceId: string;
   role: Role;
@@ -1314,6 +1375,8 @@ export const emptyState = (): HmsState => ({
   batches: {},
   grns: {},
   bills: {},
+  deskBills: {},
+  billPresets: {},
   payers: {},
   claims: {},
   surgeries: {},
@@ -1337,6 +1400,10 @@ export const defaultSettings = (): Settings => ({
   hospitalAddress: "",
   hospitalPhone: "",
   registrationNumber: "",
+  printLetterhead: false,
+  letterheadImage: "",
+  letterheadWidthPct: 100,
+  letterheadHeightMm: 0,
   deviceName: "This Device",
   deviceId: "",
   role: "Admin",
