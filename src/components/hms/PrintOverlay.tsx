@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Printer, X } from "lucide-react";
 import { useHms } from "@/lib/hms/store";
+import { DEFAULT_LETTERHEAD, letterheadStyle } from "@/lib/hms/letterhead";
 import { fmtDate } from "@/lib/hms/format";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui";
@@ -51,9 +52,10 @@ export function PrintOverlay({
           )}
         >
           <img
-            src="/letterhead.jpg"
-            alt="Dr. Kittur Eye & General Hospital letterhead"
-            className="w-full"
+            src={settings.letterheadImage || DEFAULT_LETTERHEAD}
+            alt="Printout header"
+            className="mx-auto block max-w-full object-contain"
+            style={letterheadStyle(settings)}
           />
         </header>
 

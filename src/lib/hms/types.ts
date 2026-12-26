@@ -1311,6 +1311,15 @@ export interface Settings {
    * Off by default: receipts and other printouts have no header.
    */
   printLetterhead: boolean;
+  /**
+   * Custom header picture as a data URL (this device only). Empty = the built-in
+   * KEGH letterhead (public/letterhead.jpg).
+   */
+  letterheadImage: string;
+  /** Header width, % of the printable width (40–100). */
+  letterheadWidthPct: number;
+  /** Header height in mm (0 = keep the picture's proportions). */
+  letterheadHeightMm: number;
   deviceName: string;
   deviceId: string;
   role: Role;
@@ -1392,6 +1401,9 @@ export const defaultSettings = (): Settings => ({
   hospitalPhone: "",
   registrationNumber: "",
   printLetterhead: false,
+  letterheadImage: "",
+  letterheadWidthPct: 100,
+  letterheadHeightMm: 0,
   deviceName: "This Device",
   deviceId: "",
   role: "Admin",
