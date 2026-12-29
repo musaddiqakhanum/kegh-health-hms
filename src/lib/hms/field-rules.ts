@@ -43,10 +43,12 @@ const ADMIN = (names: string): Grants => grant([], names);
 export const FIELD_RULES: Record<string, Grants> = {
   patients: Object.assign(
     {},
-    grant([RECEPTION, DOCTOR, NURSING], "name dob gender phone address fatherName"),
+    grant([RECEPTION, DOCTOR, NURSING, BILLING], "name dob gender"), // added: a quick bill registers its patient
+    grant([RECEPTION, DOCTOR, NURSING], "phone address fatherName"),
     grant([DOCTOR, NURSING], "bloodGroup allergies"),
     grant([RECEPTION, DOCTOR], "doctor"),
-    grant([RECEPTION], "mrn"), // added: registration sets the MRN
+    grant([RECEPTION, BILLING], "mrn"), // added: registration sets the MRN; quick bills register patients too
+    grant([RECEPTION, NURSING, DOCTOR], "admittedAt"), // added: date and time of admission
     grant(
       [RECEPTION, BILLING],
       "abhaNumber abhaAddress abhaVerified abhaVerifiedAt pmjayCardId pmjayFamilyId pmjayScheme pmjayStatus pmjayVerified pmjayVerifiedAt",
@@ -120,7 +122,10 @@ export const FIELD_RULES: Record<string, Grants> = {
   ),
   payers: grant([BILLING], "name type code contact settlementDays active notes"),
   // Quick bills (home page): every role may raise and edit them. Numbers are set once.
-  deskBills: grant(ALL_STAFF, "number patientName date items discount tax"),
+  deskBills: grant(
+    ALL_STAFF,
+    "number patientName date items discount tax gender dob age paymentMode utr patientId",
+  ),
   billPresets: grant(ALL_STAFF, "name items discount tax"),
   claims: grant(
     [BILLING],
@@ -182,3 +187,14 @@ export const CREATE_ONLY_FIELDS: Record<string, readonly string[]> = {
   handoverNotes: ["author"],
   deskBills: ["number"],
 };
+
+/**
+ * Whether `role` may write every one of `fields` in `collection`. Used by the
+ * screens to avoid saving a record the room would refuse.
+ */
+export function roleMayWrite(role: Role, collection: string, fields: readonly string[]): boolean {
+  if (role === "Admin") return true;
+  const rules = FIELD_RULES[collection];
+  if (!rules) return true;
+  return fields.every((f) => (rules[f] ?? []).includes(role));
+}

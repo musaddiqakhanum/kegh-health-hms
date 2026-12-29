@@ -5,9 +5,23 @@
  * A quick bill is not a patient bill. It has no patient, visit or payment
  * record, so it never changes billing totals, collections or dues.
  */
-import type { BillPreset, DeskBill, DeskBillItem, ID } from "./types";
+import {
+  BILL_PAYMENT_MODES,
+  type BillPreset,
+  type DeskBill,
+  type DeskBillItem,
+  type ID,
+  type Patient,
+} from "./types";
 
 export const DESK_BILL_PREFIX = "KEGH";
+
+/** Gender choices on a quick bill, as on the patient record. */
+export const DESK_BILL_GENDERS: { value: string; label: string }[] = [
+  { value: "M", label: "Male" },
+  { value: "F", label: "Female" },
+  { value: "Other", label: "Other" },
+];
 
 /** The editable parts of a quick bill (what a preset stores too). */
 export interface DeskBillDraft {
@@ -16,6 +30,15 @@ export interface DeskBillDraft {
   items: DeskBillItem[];
   discount: number;
   tax: number;
+  /** "M", "F" or "Other"; "" until chosen. */
+  gender: string;
+  /** Date of birth (YYYY-MM-DD), or "" when only the age is given. */
+  dob: string;
+  /** Age in whole years; null when not given. */
+  age: number | null;
+  paymentMode: string;
+  /** UTR of a UPI payment; "" unless the payment mode is UPI. */
+  utr: string;
 }
 
 /** The bill on screen. `id` is set once it has been saved (numbered). */
@@ -67,7 +90,66 @@ export function parseStoredDraft(
     items: items.length > 0 ? items : [{ id: newId(), description: "", quantity: 1, rate: 0 }],
     discount: toAmount(o["discount"]),
     tax: toAmount(o["tax"]),
+    ...draftPatientFields(o),
   };
+}
+
+/**
+ * The patient and payment fields of a bill, read from a stored or saved record.
+ * Bills saved before these fields existed get blank values.
+ */
+export function draftPatientFields(o: Partial<DeskBill> | Record<string, unknown>): {
+  gender: string;
+  dob: string;
+  age: number | null;
+  paymentMode: string;
+  utr: string;
+} {
+  const r = o as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const age =
+    r["age"] === null || r["age"] === undefined || r["age"] === "" ? null : toAmount(r["age"]);
+  return {
+    gender: str(r["gender"]),
+    dob: /^\d{4}-\d{2}-\d{2}$/.test(str(r["dob"])) ? str(r["dob"]) : "",
+    age,
+    paymentMode: str(r["paymentMode"]) || "Cash",
+    utr: str(r["utr"]),
+  };
+}
+
+/** Today's date on this device, YYYY-MM-DD. */
+export function localISODate(d: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/**
+ * The date of birth stored for a patient known only by age: 1 January of the
+ * birth year. The bill keeps the real age; the patient record gets this date.
+ */
+export function dobFromAge(age: number, today: string = localISODate()): string {
+  return `${Number(today.slice(0, 4)) - age}-01-01`;
+}
+
+/** The date of birth to match or store for a draft: its dob, or one from its age. */
+export function draftDob(d: Pick<DeskBillDraft, "dob" | "age">, today?: string): string {
+  if (d.dob) return d.dob;
+  return d.age === null ? "" : dobFromAge(d.age, today);
+}
+
+/**
+ * An existing patient with the same name (ignoring case and spaces) and the same
+ * date of birth, so the same person is not registered twice.
+ */
+export function findPatientFor(
+  patients: Record<ID, Pick<Patient, "id" | "name" | "dob">>,
+  name: string,
+  dob: string,
+): Pick<Patient, "id" | "name" | "dob"> | undefined {
+  const key = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+  const want = key(name);
+  return Object.values(patients).find((p) => key(p.name ?? "") === want && p.dob === dob);
 }
 
 /** Round to paise so that sums of rupee amounts never drift. */
@@ -102,9 +184,16 @@ export function isUsedLine(it: Pick<DeskBillItem, "description" | "rate">): bool
 }
 
 /** Plain-language reason the draft cannot be saved, or null when it can. */
-export function draftProblem(d: DeskBillDraft): string | null {
+export function draftProblem(d: DeskBillDraft, today: string = localISODate()): string | null {
   if (!d.patientName.trim()) return "Enter the name to print on the bill";
+  if (!DESK_BILL_GENDERS.some((g) => g.value === d.gender)) return "Choose the gender";
+  if (!d.dob && d.age === null) return "Enter the date of birth or the age";
+  if (d.dob && !/^\d{4}-\d{2}-\d{2}$/.test(d.dob)) return "Date of birth is not a valid date";
+  if (d.dob && d.dob > today) return "Date of birth cannot be in the future";
+  if (d.age !== null && (!Number.isInteger(d.age) || d.age < 0 || d.age > 130))
+    return "Age must be a whole number of years, 0 to 130";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return "Pick a bill date";
+  if (!BILL_PAYMENT_MODES.includes(d.paymentMode)) return "Choose a payment mode";
   const lines = d.items.filter(isUsedLine);
   if (lines.length === 0) return "Add at least one line";
   for (const it of lines) {
@@ -132,8 +221,14 @@ export function nextDeskBillNo(bills: Record<ID, Pick<DeskBill, "number">>, year
 
 /** The fields a saved quick bill keeps, in a fixed shape (no derived values). */
 export function draftFields(d: DeskBillDraft): DeskBillDraft {
+  const paymentMode = d.paymentMode || "Cash";
   return {
     patientName: d.patientName.trim(),
+    gender: d.gender,
+    dob: d.dob || "",
+    age: d.age === null ? null : toAmount(d.age),
+    paymentMode,
+    utr: paymentMode === "UPI" ? d.utr.trim() : "",
     date: d.date,
     items: d.items.filter(isUsedLine).map((it) => ({
       id: it.id,
@@ -149,7 +244,15 @@ export function draftFields(d: DeskBillDraft): DeskBillDraft {
 /** True when a saved bill already holds exactly these editable fields. */
 export function sameDraft(d: DeskBillDraft, saved: DeskBill | undefined): boolean {
   if (!saved) return false;
-  return JSON.stringify(draftFields(d)) === JSON.stringify(draftFields(saved));
+  const savedDraft: DeskBillDraft = {
+    patientName: saved.patientName,
+    date: saved.date,
+    items: saved.items,
+    discount: saved.discount,
+    tax: saved.tax,
+    ...draftPatientFields(saved),
+  };
+  return JSON.stringify(draftFields(d)) === JSON.stringify(draftFields(savedDraft));
 }
 
 /** Presets sorted by name, for the picker. */
