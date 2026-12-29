@@ -47,7 +47,13 @@ const good = {
   items: [line("a", "OPD consultation", 1, 300), line("b", "Dressing", 2, 75.5)],
   discount: 50,
   tax: 10,
+  gender: "F",
+  dob: "1990-05-14",
+  age: null,
+  paymentMode: "Cash",
+  utr: "",
 };
+const TODAY = "2026-10-11";
 
 // Totals: (subtotal − discount) + tax, to the paisa.
 check("total: subtotal sums quantity × rate", db.subtotal(good.items) === 451);
@@ -61,42 +67,100 @@ check("total: blank or NaN amount counts as zero", db.toAmount("") === 0 && db.t
 check("total: line with blank quantity is zero", db.lineAmount(line("c", "x", 0, 100)) === 0);
 
 // Validation.
-check("valid draft has no problem", db.draftProblem(good) === null);
+check("valid draft has no problem", db.draftProblem(good, TODAY) === null);
+check(
+  "patient: gender needed",
+  db.draftProblem({ ...good, gender: "" }, TODAY) === "Choose the gender",
+);
+check(
+  "patient: date of birth or age needed",
+  db.draftProblem({ ...good, dob: "", age: null }, TODAY) === "Enter the date of birth or the age",
+);
+check("patient: age alone is enough", db.draftProblem({ ...good, dob: "", age: 34 }, TODAY) === null);
+check("patient: date of birth alone is enough", db.draftProblem({ ...good, age: null }, TODAY) === null);
+check(
+  "patient: a future date of birth is refused",
+  db.draftProblem({ ...good, dob: "2027-01-01" }, TODAY) === "Date of birth cannot be in the future",
+);
+check(
+  "patient: a malformed date of birth is refused",
+  db.draftProblem({ ...good, dob: "14/05/1990" }, TODAY) === "Date of birth is not a valid date",
+);
+check(
+  "patient: age must be a whole number",
+  db.draftProblem({ ...good, dob: "", age: 2.5 }, TODAY) === "Age must be a whole number of years, 0 to 130",
+);
+check(
+  "patient: age above 130 is refused",
+  db.draftProblem({ ...good, dob: "", age: 131 }, TODAY) === "Age must be a whole number of years, 0 to 130",
+);
+check(
+  "payment: an unknown mode is refused",
+  db.draftProblem({ ...good, paymentMode: "Barter" }, TODAY) === "Choose a payment mode",
+);
+check(
+  "payment: the list includes UPI",
+  db.draftProblem({ ...good, paymentMode: "UPI" }, TODAY) === null,
+);
+check(
+  "payment: UTR is kept only for UPI",
+  db.draftFields({ ...good, paymentMode: "Card", utr: "123456789012" }).utr === "",
+);
+check(
+  "payment: UTR is kept for UPI",
+  db.draftFields({ ...good, paymentMode: "UPI", utr: " 123456789012 " }).utr === "123456789012",
+);
+check("age: dob from age is 1 January of the birth year", db.dobFromAge(34, TODAY) === "1992-01-01");
+check(
+  "age: a draft with a date of birth keeps it",
+  db.draftDob({ dob: "1990-05-14", age: 30 }, TODAY) === "1990-05-14",
+);
+check("age: a draft with only an age gets a date of birth", db.draftDob({ dob: "", age: 34 }, TODAY) === "1992-01-01");
+const pats = {
+  p1: { id: "p1", name: "Ravi  Kumar", dob: "1990-05-14" },
+  p2: { id: "p2", name: "Ravi Kumar", dob: "1980-02-02" },
+};
+check(
+  "patients: same name and date of birth is the same patient",
+  db.findPatientFor(pats, "ravi kumar", "1990-05-14")?.id === "p1",
+);
+check("patients: same name, other date of birth is a new patient", db.findPatientFor(pats, "Ravi Kumar", "1995-01-01") === undefined);
+check("patients: a different name is a new patient", db.findPatientFor(pats, "Asha Rao", "1990-05-14") === undefined);
 check(
   "validation: name needed",
-  db.draftProblem({ ...good, patientName: "   " }) === "Enter the name to print on the bill",
+  db.draftProblem({ ...good, patientName: "   " }, TODAY) === "Enter the name to print on the bill",
 );
 check(
   "validation: date needed",
-  db.draftProblem({ ...good, date: "" }) === "Pick a bill date",
+  db.draftProblem({ ...good, date: "" }, TODAY) === "Pick a bill date",
 );
 check(
   "validation: a blank row is ignored",
-  db.draftProblem({ ...good, items: [...good.items, line("d", "", 1, 0)] }) === null,
+  db.draftProblem({ ...good, items: [...good.items, line("d", "", 1, 0)] }, TODAY) === null,
 );
 check(
   "validation: no used line refused",
-  db.draftProblem({ ...good, items: [line("d", "", 1, 0)] }) === "Add at least one line",
+  db.draftProblem({ ...good, items: [line("d", "", 1, 0)] }, TODAY) === "Add at least one line",
 );
 check(
   "validation: a rate with no description refused",
-  db.draftProblem({ ...good, items: [line("d", "", 1, 40)] }) === "Every line needs a description",
+  db.draftProblem({ ...good, items: [line("d", "", 1, 40)] }, TODAY) === "Every line needs a description",
 );
 check(
   "validation: quantity above zero",
-  db.draftProblem({ ...good, items: [line("d", "x", 0, 40)] }) === "Quantity must be more than zero",
+  db.draftProblem({ ...good, items: [line("d", "x", 0, 40)] }, TODAY) === "Quantity must be more than zero",
 );
 check(
   "validation: negative rate refused",
-  db.draftProblem({ ...good, items: [line("d", "x", 1, -5)] }) === "Rate cannot be negative",
+  db.draftProblem({ ...good, items: [line("d", "x", 1, -5)] }, TODAY) === "Rate cannot be negative",
 );
 check(
   "validation: discount above subtotal refused",
-  db.draftProblem({ ...good, discount: 999 }) === "Discount is more than the subtotal",
+  db.draftProblem({ ...good, discount: 999 }, TODAY) === "Discount is more than the subtotal",
 );
 check(
   "validation: negative tax refused",
-  db.draftProblem({ ...good, tax: -1 }) === "Tax cannot be negative",
+  db.draftProblem({ ...good, tax: -1 }, TODAY) === "Tax cannot be negative",
 );
 
 // Numbering: KEGH-<year>-NNNN, one more than the highest used that year.

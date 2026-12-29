@@ -987,6 +987,23 @@ try {
       "policy: Reception may add a patient",
       decide("Reception", ch("patients:p1", { name: "R" })).ok,
     );
+    check(
+      "policy: Billing may register a patient from a quick bill",
+      decide("Billing", ch("patients:p1", { name: "R", dob: "1990-01-01", gender: "M", mrn: "KEGH/26/0001" })).ok,
+    );
+    check("policy: Billing may not write patient allergies", !decide("Billing", ch("patients:p1", { allergies: "x" })).ok);
+    check(
+      "policy: Billing may save a quick bill with its patient",
+      decide("Billing", ch("deskBills:b1", { number: "KEGH-2026-0001", patientName: "R", gender: "F", dob: "1990-01-01", paymentMode: "UPI", utr: "1", patientId: "p1" })).ok,
+    );
+    check(
+      "policy: Reception may set the admission date and time",
+      decide("Reception", ch("patients:p1", { name: "R", admittedAt: "2026-10-11T09:30" })).ok,
+    );
+    check(
+      "policy: Lab may not set the admission date and time",
+      !decide("Lab", ch("patients:p1", { name: "R", admittedAt: "2026-10-11T09:30" })).ok,
+    );
     check("policy: Admin may write a user", decide("Admin", ch("users:u2", reception)).ok);
     check(
       "policy: Reception may not write a user",

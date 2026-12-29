@@ -43,6 +43,14 @@ export const Route = createFileRoute("/patients/")({
   component: PatientsPage,
 });
 
+/** "YYYY-MM-DDTHH:mm" as a readable date and time, or a dash when not recorded. */
+function admittedLabel(at?: string): string {
+  if (!at) return "—";
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+}
+
 const blank = (): Partial<Patient> => ({
   name: "",
   dob: "",
@@ -59,6 +67,7 @@ const blank = (): Partial<Patient> => ({
   pmjayFamilyId: "",
   pmjayScheme: "",
   pmjayStatus: "Not enrolled",
+  admittedAt: "",
 });
 
 function PatientsPage() {
@@ -136,7 +145,7 @@ function PatientsPage() {
       </Card>
 
       <DataTable
-        columns={["Name", "MRN", "Phone", "Age", "Gender", "Doctor", "Registered", ""]}
+        columns={["Name", "MRN", "Phone", "Age", "Gender", "Doctor", "Admitted", "Registered", ""]}
         rowCount={rows.length}
       >
         {rows.map((p) => (
@@ -174,6 +183,7 @@ function PatientsPage() {
             <Td>{ageFromDob(p.dob)}</Td>
             <Td>{p.gender}</Td>
             <Td>{p.doctor || "—"}</Td>
+            <Td>{admittedLabel(p.admittedAt)}</Td>
             <Td>{fmtDate(p.createdAt)}</Td>
             <Td className="whitespace-nowrap">
               <button
@@ -229,6 +239,13 @@ function PatientsPage() {
           </Field>
           <Field label="Phone">
             <Input value={form.phone ?? ""} onChange={(e) => set("phone", e.target.value)} />
+          </Field>
+          <Field label="Date and time of admission (optional)">
+            <Input
+              type="datetime-local"
+              value={form.admittedAt ?? ""}
+              onChange={(e) => set("admittedAt", e.target.value)}
+            />
           </Field>
           <Field label="Assigned doctor" className="sm:col-span-2">
             <DoctorSelect value={form.doctor ?? ""} onChange={(d) => set("doctor", d)} />

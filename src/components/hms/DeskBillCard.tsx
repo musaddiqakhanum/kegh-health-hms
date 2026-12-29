@@ -2,9 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FilePlus, Printer, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useHms } from "@/lib/hms/store";
-import { fmtDate, money, todayISO } from "@/lib/hms/format";
+import { ageFromDob, fmtDate, money, todayISO } from "@/lib/hms/format";
+import { nextMrn } from "@/lib/hms/mrn";
+import { roleMayWrite } from "@/lib/hms/field-rules";
+import { useSession } from "@/lib/hms/useSession";
 import {
+  DESK_BILL_GENDERS,
   QUICK_BILL_DRAFT_KEY,
+  draftDob,
+  draftPatientFields,
+  findPatientFor,
+  localISODate,
   parseStoredDraft,
   draftFields,
   draftProblem,
@@ -19,7 +27,13 @@ import {
   toAmount,
   type QuickBillDraft,
 } from "@/lib/hms/desk-bills";
-import type { BillPreset, DeskBill, DeskBillItem } from "@/lib/hms/types";
+import {
+  BILL_PAYMENT_MODES,
+  type BillPreset,
+  type DeskBill,
+  type DeskBillItem,
+  type Patient,
+} from "@/lib/hms/types";
 import { Button, Card, DataTable, Field, Input, Select, Td } from "./ui";
 import { PrintOverlay } from "./PrintOverlay";
 import { confirmDelete } from "./pickers";
@@ -42,6 +56,11 @@ function blankDraft(): Draft {
     items: [newLine()],
     discount: 0,
     tax: 0,
+    gender: "",
+    dob: "",
+    age: null,
+    paymentMode: "Cash",
+    utr: "",
   };
 }
 
@@ -71,7 +90,9 @@ const shown = (n: number) => (n === 0 ? "" : String(n));
  * room's sync and the Google Drive backup.
  */
 export function DeskBillCard() {
-  const { state, upsert, remove } = useHms();
+  const { state, settings, upsert, remove } = useHms();
+  const { user } = useSession();
+  const role = user ? user.role : settings.role;
   const [draft, setDraft] = useState<Draft>(loadDraft);
   const [presetId, setPresetId] = useState("");
   const [presetName, setPresetName] = useState("");
@@ -155,9 +176,39 @@ export function DeskBillCard() {
     }
     const year = Number(draft.date.slice(0, 4));
     const number = nextDeskBillNo(state.deskBills, year);
-    const id = upsert<DeskBill>("deskBills", { number, ...draftFields(draft) });
+    const fields = draftFields(draft);
+    const dob = draftDob(fields);
+    // The same name and date of birth is the same patient; otherwise register one,
+    // if this role may write patient records (the room would refuse it otherwise).
+    let patientId = "";
+    const existing = findPatientFor(state.patients, fields.patientName, dob);
+    let registerRefused = false;
+    if (existing) {
+      patientId = existing.id;
+    } else if (roleMayWrite(role, "patients", ["name", "dob", "gender", "mrn"])) {
+      patientId = upsert<Patient>("patients", {
+        name: fields.patientName,
+        dob,
+        gender: fields.gender,
+        mrn: nextMrn(state),
+        phone: "",
+        address: "",
+        fatherName: "",
+        bloodGroup: "",
+        allergies: "",
+        doctor: "",
+      } as Patient);
+    } else {
+      registerRefused = true;
+    }
+    const id = upsert<DeskBill>("deskBills", { number, ...fields, patientId });
     patch({ id, number });
     toast.success(`Bill ${number} saved`);
+    if (registerRefused) {
+      toast.warning(
+        "Patient not registered: this role cannot add patients. Ask Reception to add them.",
+      );
+    }
   };
 
   const openBill = (b: DeskBill) => {
@@ -179,6 +230,7 @@ export function DeskBillCard() {
       items: b.items.map((it) => ({ ...it })),
       discount: b.discount,
       tax: b.tax,
+      ...draftPatientFields(b),
     });
   };
 
@@ -279,6 +331,65 @@ export function DeskBillCard() {
         <Field label="Bill date" required>
           <Input type="date" value={draft.date} onChange={(e) => patch({ date: e.target.value })} />
         </Field>
+      </div>
+
+      <div className="mt-3 grid gap-3 md:grid-cols-3">
+        <Field label="Gender" required>
+          <Select value={draft.gender} onChange={(e) => patch({ gender: e.target.value })}>
+            <option value="">Choose…</option>
+            {DESK_BILL_GENDERS.map((g) => (
+              <option key={g.value} value={g.value}>
+                {g.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Date of birth">
+          <Input
+            type="date"
+            max={todayISO()}
+            value={draft.dob}
+            onChange={(e) => patch({ dob: e.target.value })}
+          />
+        </Field>
+        <Field label="Age (years)">
+          <Input
+            type="number"
+            min={0}
+            max={130}
+            placeholder="If no date of birth"
+            value={draft.age === null ? "" : String(draft.age)}
+            onChange={(e) => patch({ age: e.target.value === "" ? null : Number(e.target.value) })}
+          />
+        </Field>
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Enter the date of birth or the age. One of them is enough; the date of birth is kept when
+        both are given. Name, gender and date of birth (or age) are saved as the patient.
+      </p>
+
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <Field label="Payment mode">
+          <Select
+            value={draft.paymentMode}
+            onChange={(e) => patch({ paymentMode: e.target.value })}
+          >
+            {BILL_PAYMENT_MODES.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {draft.paymentMode === "UPI" ? (
+          <Field label="UTR number">
+            <Input
+              value={draft.utr}
+              onChange={(e) => patch({ utr: e.target.value })}
+              placeholder="UTR from the UPI payment"
+            />
+          </Field>
+        ) : null}
       </div>
 
       <div className="mt-4 space-y-2">
@@ -419,9 +530,18 @@ export function DeskBillCard() {
 
       <PrintOverlay open={printing} title="Bill" onClose={() => setPrinting(false)}>
         <h2 className="mb-2 text-lg font-bold">Bill {draft.number || "(not numbered yet)"}</h2>
-        <p className="mb-4 text-sm">
+        <p className="mb-2 text-sm">
           <strong>Name:</strong> {draft.patientName || "—"} &nbsp; <strong>Date:</strong>{" "}
           {fmtDate(draft.date)}
+        </p>
+        <p className="mb-4 text-sm">
+          <strong>Gender:</strong>{" "}
+          {DESK_BILL_GENDERS.find((g) => g.value === draft.gender)?.label ?? "—"} &nbsp;
+          <strong>Age:</strong>{" "}
+          {draft.dob ? ageFromDob(draft.dob) : draft.age !== null ? `${draft.age} y` : "—"}
+          {draft.dob ? ` (born ${fmtDate(draft.dob)})` : ""} &nbsp; <strong>Paid by:</strong>{" "}
+          {draft.paymentMode}
+          {draft.paymentMode === "UPI" && draft.utr ? ` · UTR ${draft.utr}` : ""}
         </p>
         <table className="w-full text-sm">
           <thead>

@@ -33,6 +33,8 @@ export interface Patient {
   pmjayVerified?: boolean;
   /** When the PM-JAY card was last checked (ms epoch). */
   pmjayVerifiedAt?: number;
+  /** Date and time of admission, "YYYY-MM-DDTHH:mm" (optional). */
+  admittedAt?: string;
   createdAt: number;
 }
 
@@ -543,6 +545,18 @@ export interface DeskBill {
   discount: number;
   /** Tax added after discount (₹). */
   tax: number;
+  /** Gender as on the patient record (M, F or Other). Missing on bills saved before this field. */
+  gender?: string;
+  /** Date of birth (YYYY-MM-DD), or "" when only the age is known. */
+  dob?: string;
+  /** Age in whole years, used when the date of birth is not known. */
+  age?: number | null;
+  /** Payment mode, one of BILL_PAYMENT_MODES. */
+  paymentMode?: string;
+  /** UPI transaction (UTR) reference, kept only when the payment mode is UPI. */
+  utr?: string;
+  /** The patient record this bill is saved against ("" = none). */
+  patientId?: string;
   createdAt: number;
 }
 
