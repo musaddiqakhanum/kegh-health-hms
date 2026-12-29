@@ -43,7 +43,7 @@ const ADMIN = (names: string): Grants => grant([], names);
 export const FIELD_RULES: Record<string, Grants> = {
   patients: Object.assign(
     {},
-    grant([RECEPTION, DOCTOR, NURSING, BILLING], "name dob gender"), // added: a quick bill registers its patient
+    grant([RECEPTION, DOCTOR, NURSING, BILLING], "name dob gender ageYears ageAsOf"), // added: a quick bill registers its patient; age when the date of birth is not known
     grant([RECEPTION, DOCTOR, NURSING], "phone address fatherName"),
     grant([DOCTOR, NURSING], "bloodGroup allergies"),
     grant([RECEPTION, DOCTOR], "doctor"),

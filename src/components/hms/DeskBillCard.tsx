@@ -2,17 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FilePlus, Printer, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useHms } from "@/lib/hms/store";
-import { ageFromDob, fmtDate, money, todayISO } from "@/lib/hms/format";
+import { fmtDate, money, todayISO } from "@/lib/hms/format";
 import { nextMrn } from "@/lib/hms/mrn";
 import { roleMayWrite } from "@/lib/hms/field-rules";
 import { useSession } from "@/lib/hms/useSession";
 import {
   DESK_BILL_GENDERS,
   QUICK_BILL_DRAFT_KEY,
-  draftDob,
+  draftAgeLabel,
   draftPatientFields,
+  draftPatientRecord,
   findPatientFor,
-  localISODate,
   parseStoredDraft,
   draftFields,
   draftProblem,
@@ -177,18 +177,20 @@ export function DeskBillCard() {
     const year = Number(draft.date.slice(0, 4));
     const number = nextDeskBillNo(state.deskBills, year);
     const fields = draftFields(draft);
-    const dob = draftDob(fields);
-    // The same name and date of birth is the same patient; otherwise register one,
-    // if this role may write patient records (the room would refuse it otherwise).
+    // The same name and date of birth (or, without one, the same name and age) is the
+    // same patient; otherwise register one, if this role may write patient records
+    // (the room would refuse it otherwise).
     let patientId = "";
-    const existing = findPatientFor(state.patients, fields.patientName, dob);
+    const existing = findPatientFor(state.patients, fields.patientName, fields);
     let registerRefused = false;
     if (existing) {
       patientId = existing.id;
-    } else if (roleMayWrite(role, "patients", ["name", "dob", "gender", "mrn"])) {
+    } else if (
+      roleMayWrite(role, "patients", ["name", "dob", "ageYears", "ageAsOf", "gender", "mrn"])
+    ) {
       patientId = upsert<Patient>("patients", {
         name: fields.patientName,
-        dob,
+        ...draftPatientRecord(fields),
         gender: fields.gender,
         mrn: nextMrn(state),
         phone: "",
@@ -532,8 +534,7 @@ export function DeskBillCard() {
         <p className="mb-4 text-sm">
           <strong>Gender:</strong>{" "}
           {DESK_BILL_GENDERS.find((g) => g.value === draft.gender)?.label ?? "—"} &nbsp;
-          <strong>Age:</strong>{" "}
-          {draft.dob ? ageFromDob(draft.dob) : draft.age !== null ? `${draft.age} y` : "—"}
+          <strong>Age:</strong> {draftAgeLabel(draft)}
           {draft.dob ? ` (born ${fmtDate(draft.dob)})` : ""} &nbsp; <strong>Paid by:</strong>{" "}
           {draft.paymentMode}
           {draft.paymentMode === "UPI" && draft.utr ? ` · UTR ${draft.utr}` : ""}

@@ -11,7 +11,8 @@ import {
   sortByDateDesc,
   type RangeKey,
 } from "@/lib/hms/selectors";
-import { ageFromDob, fmtDate, fmtDateTime, todayISO } from "@/lib/hms/format";
+import { fmtDate, fmtDateTime, todayISO } from "@/lib/hms/format";
+import { patientAgeLabel } from "@/lib/hms/patient-age";
 import { fulfilStatus, itemFlags, matchMedicine } from "@/lib/hms/fulfil";
 import { composeMedText, formsForName, suggestNames } from "@/lib/hms/medcatalog";
 import { MedicinePickerModal } from "@/components/hms/catalogue-browser";
@@ -518,7 +519,7 @@ function PrescriptionsPage() {
                   <tr>
                     <th>Age / Gender</th>
                     <td>
-                      {ageFromDob(printPatient.dob)} / {printPatient.gender}
+                      {patientAgeLabel(printPatient)} / {printPatient.gender}
                     </td>
                     <th>Date</th>
                     <td>{fmtDate(printRx.date)}</td>
