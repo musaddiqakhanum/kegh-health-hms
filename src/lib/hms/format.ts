@@ -29,14 +29,3 @@ export function todayISO(): string {
 export function isSameDay(dateStr: string, ref = todayISO()): boolean {
   return (dateStr || "").slice(0, 10) === ref;
 }
-
-export function ageFromDob(dob?: string): string {
-  if (!dob) return "—";
-  const d = new Date(dob);
-  if (Number.isNaN(d.getTime())) return "—";
-  const now = new Date();
-  let years = now.getFullYear() - d.getFullYear();
-  const m = now.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) years--;
-  return years >= 0 ? `${years} y` : "—";
-}

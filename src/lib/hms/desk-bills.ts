@@ -13,6 +13,8 @@ import {
   type ID,
   type Patient,
 } from "./types";
+import { todayISO } from "./format";
+import { patientAgeYears } from "./patient-age";
 
 export const DESK_BILL_PREFIX = "KEGH";
 
@@ -118,24 +120,31 @@ export function draftPatientFields(o: Partial<DeskBill> | Record<string, unknown
   };
 }
 
-/** Today's date on this device, YYYY-MM-DD. */
-export function localISODate(d: Date = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
 /**
- * The date of birth stored for a patient known only by age: 1 January of the
- * birth year. The bill keeps the real age; the patient record gets this date.
+ * What a quick bill records about its patient: the date of birth when given;
+ * otherwise the age, with the day it was recorded (the patient record keeps the
+ * age, not an invented date of birth).
  */
-export function dobFromAge(age: number, today: string = localISODate()): string {
-  return `${Number(today.slice(0, 4)) - age}-01-01`;
+export function draftPatientRecord(
+  d: Pick<DeskBillDraft, "dob" | "age">,
+  today: string = todayISO(),
+): { dob: string; ageYears: number | null; ageAsOf: string } {
+  if (d.dob) return { dob: d.dob, ageYears: null, ageAsOf: "" };
+  return { dob: "", ageYears: d.age, ageAsOf: d.age === null ? "" : today };
 }
 
-/** The date of birth to match or store for a draft: its dob, or one from its age. */
-export function draftDob(d: Pick<DeskBillDraft, "dob" | "age">, today?: string): string {
-  if (d.dob) return d.dob;
-  return d.age === null ? "" : dobFromAge(d.age, today);
+/** The age in years a draft stands for on `today`, or null when it has neither. */
+export function draftAgeYears(
+  d: Pick<DeskBillDraft, "dob" | "age">,
+  today: string = todayISO(),
+): number | null {
+  return patientAgeYears({ dob: d.dob, ageYears: d.age, ageAsOf: today }, today);
+}
+
+/** "34 y" for a draft, or a dash. */
+export function draftAgeLabel(d: Pick<DeskBillDraft, "dob" | "age">, today?: string): string {
+  const years = draftAgeYears(d, today);
+  return years === null ? "—" : `${years} y`;
 }
 
 /**
@@ -143,13 +152,23 @@ export function draftDob(d: Pick<DeskBillDraft, "dob" | "age">, today?: string):
  * date of birth, so the same person is not registered twice.
  */
 export function findPatientFor(
-  patients: Record<ID, Pick<Patient, "id" | "name" | "dob">>,
+  patients: Record<ID, Pick<Patient, "id" | "name" | "dob" | "ageYears" | "ageAsOf">>,
   name: string,
-  dob: string,
-): Pick<Patient, "id" | "name" | "dob"> | undefined {
+  d: Pick<DeskBillDraft, "dob" | "age">,
+  today: string = todayISO(),
+): Pick<Patient, "id" | "name" | "dob" | "ageYears" | "ageAsOf"> | undefined {
   const key = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
   const want = key(name);
-  return Object.values(patients).find((p) => key(p.name ?? "") === want && p.dob === dob);
+  const mine = draftAgeYears(d, today);
+  if (mine === null) return undefined;
+  return Object.values(patients).find((p) => {
+    if (key(p.name ?? "") !== want) return false;
+    // Only like matches like: a date of birth must equal the stored one, and an
+    // age-only bill matches only an age-only record of the same age today. A wrong
+    // merge is worse than a duplicate, so a dated record never takes an age-only bill.
+    if (d.dob) return p.dob === d.dob;
+    return !p.dob && patientAgeYears(p, today) === mine;
+  });
 }
 
 /** Round to paise so that sums of rupee amounts never drift. */
@@ -184,7 +203,7 @@ export function isUsedLine(it: Pick<DeskBillItem, "description" | "rate">): bool
 }
 
 /** Plain-language reason the draft cannot be saved, or null when it can. */
-export function draftProblem(d: DeskBillDraft, today: string = localISODate()): string | null {
+export function draftProblem(d: DeskBillDraft, today: string = todayISO()): string | null {
   if (!d.patientName.trim()) return "Enter the name to print on the bill";
   if (!DESK_BILL_GENDERS.some((g) => g.value === d.gender)) return "Choose the gender";
   if (!d.dob && d.age === null) return "Enter the date of birth or the age";

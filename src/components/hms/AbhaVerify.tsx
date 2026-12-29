@@ -180,7 +180,11 @@ export function AbhaVerify({
     }
     if (profile.name) patch.name = profile.name;
     if (abdmGenderToPatient(profile.gender)) patch.gender = abdmGenderToPatient(profile.gender);
-    if (profile.dob) patch.dob = profile.dob;
+    if (profile.dob) {
+      patch.dob = profile.dob;
+      patch.ageYears = null;
+      patch.ageAsOf = "";
+    }
     if (profile.mobile) patch.phone = profile.mobile;
     if (profile.address) patch.address = profile.address;
     onApply(patch);

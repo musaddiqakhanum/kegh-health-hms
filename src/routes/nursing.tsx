@@ -4,7 +4,8 @@ import { ClipboardList, Download, HeartPulse, Pencil, Plus, Printer, Trash2 } fr
 import { toast } from "sonner";
 import { useHms } from "@/lib/hms/store";
 import { useSession } from "@/lib/hms/useSession";
-import { ageFromDob, fmtDate, todayISO } from "@/lib/hms/format";
+import { fmtDate, todayISO } from "@/lib/hms/format";
+import { patientAgeLabel } from "@/lib/hms/patient-age";
 import { downloadCsv } from "@/lib/hms/csv";
 import { admissionsForPatient, stayDays } from "@/lib/hms/ipd";
 import {
@@ -720,7 +721,7 @@ function FlowSheetPrint({
             </td>
             <th className="w-32">Age / Sex</th>
             <td>
-              {ageFromDob(patient?.dob)} · {patient?.gender || "—"}
+              {patientAgeLabel(patient ?? {})} · {patient?.gender || "—"}
             </td>
           </tr>
           <tr>

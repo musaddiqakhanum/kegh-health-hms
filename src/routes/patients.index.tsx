@@ -4,7 +4,8 @@ import { Pencil, Plus, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useHms } from "@/lib/hms/store";
 import { searchPatients } from "@/lib/hms/selectors";
-import { ageFromDob, fmtDate, fmtDateTime, todayISO } from "@/lib/hms/format";
+import { fmtDate, fmtDateTime, todayISO } from "@/lib/hms/format";
+import { ageProblem, patientAgeLabel, patientAgeYears } from "@/lib/hms/patient-age";
 import { nextMrn } from "@/lib/hms/mrn";
 import { PMJAY_SCHEMES, PMJAY_STATUSES, type Patient } from "@/lib/hms/types";
 import { digitsOnly, formatAbhaNumber, normalizePmjayCardId } from "@/lib/abdm/healthId";
@@ -54,6 +55,8 @@ function admittedLabel(at?: string): string {
 const blank = (): Partial<Patient> => ({
   name: "",
   dob: "",
+  ageYears: null,
+  ageAsOf: "",
   gender: "M",
   phone: "",
   address: "",
@@ -94,12 +97,20 @@ function PatientsPage() {
       toast.error("Patient name is required");
       return;
     }
-    if (!form.dob) {
-      toast.error("Date of birth is required");
+    const dob = form.dob ?? "";
+    if (!dob && (form.ageYears === null || form.ageYears === undefined)) {
+      toast.error("Enter the date of birth or the age");
       return;
     }
-    if (form.dob > todayISO()) {
+    if (dob > todayISO()) {
       toast.error("Date of birth cannot be in the future");
+      return;
+    }
+    // Age is kept only when there is no date of birth; the day it was typed is kept with it.
+    const age = dob ? null : (form.ageYears ?? null);
+    const why = ageProblem(age);
+    if (why) {
+      toast.error(why);
       return;
     }
     const abha = digitsOnly(form.abhaNumber ?? "");
@@ -109,6 +120,9 @@ function PatientsPage() {
     }
     upsert<Patient>("patients", {
       ...form,
+      dob,
+      ageYears: age,
+      ageAsOf: age === null ? "" : form.ageAsOf || todayISO(),
       abhaNumber: abha,
       pmjayCardId: normalizePmjayCardId(form.pmjayCardId ?? ""),
       pmjayStatus: form.pmjayStatus || "Not enrolled",
@@ -180,7 +194,7 @@ function PatientsPage() {
             </Td>
             <Td>{p.mrn}</Td>
             <Td>{p.phone || "—"}</Td>
-            <Td>{ageFromDob(p.dob)}</Td>
+            <Td>{patientAgeLabel(p)}</Td>
             <Td>{p.gender}</Td>
             <Td>{p.doctor || "—"}</Td>
             <Td>{admittedLabel(p.admittedAt)}</Td>
@@ -222,12 +236,28 @@ function PatientsPage() {
           <Field label="Full name" required>
             <Input value={form.name ?? ""} onChange={(e) => set("name", e.target.value)} />
           </Field>
-          <Field label="Date of birth" required>
+          <Field label="Date of birth (leave blank if not known)">
             <Input
               type="date"
               max={todayISO()}
               value={form.dob ?? ""}
               onChange={(e) => set("dob", e.target.value)}
+            />
+          </Field>
+          <Field label="Age in years (when date of birth is not known)">
+            <Input
+              type="number"
+              min={0}
+              max={130}
+              disabled={!!form.dob}
+              placeholder={form.dob ? "from date of birth" : ""}
+              value={form.dob ? (patientAgeYears(form) ?? "") : (form.ageYears ?? "")}
+              onChange={(e) =>
+                patch({
+                  ageYears: e.target.value === "" ? null : Number(e.target.value),
+                  ageAsOf: todayISO(),
+                })
+              }
             />
           </Field>
           <Field label="Gender">

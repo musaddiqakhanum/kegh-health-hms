@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { ArrowLeft, Download, Printer, ShieldAlert, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useHms } from "@/lib/hms/store";
-import { ageFromDob, fmtDate, fmtDateTime, money } from "@/lib/hms/format";
+import { fmtDate, fmtDateTime, money } from "@/lib/hms/format";
+import { patientAgeLabel } from "@/lib/hms/patient-age";
 import { prescriptionSummary, prescriptionsForPatient, sortByDateDesc } from "@/lib/hms/selectors";
 import { admissionsForPatient } from "@/lib/hms/ipd";
 import { ordersForPatient } from "@/lib/hms/laborders";
@@ -203,7 +204,7 @@ function Patient360() {
     <div className="space-y-5">
       <PageHeader
         title={patient.name}
-        subtitle={`${patient.mrn} · ${ageFromDob(patient.dob)} · ${patient.gender}`}
+        subtitle={`${patient.mrn} · ${patientAgeLabel(patient)} · ${patient.gender}`}
         actions={
           <>
             <Link to="/patients" search={{ q: "" }}>
@@ -227,7 +228,8 @@ function Patient360() {
             <span className="text-muted-foreground">Phone:</span> {patient.phone || "—"}
           </p>
           <p>
-            <span className="text-muted-foreground">DOB:</span> {fmtDate(patient.dob)}
+            <span className="text-muted-foreground">DOB:</span>{" "}
+            {patient.dob ? fmtDate(patient.dob) : "Not known"}
           </p>
           <p>
             <span className="text-muted-foreground">Blood group:</span> {patient.bloodGroup || "—"}
@@ -816,7 +818,7 @@ function Patient360() {
             <tr>
               <th>Age / Gender</th>
               <td>
-                {ageFromDob(patient.dob)} / {patient.gender}
+                {patientAgeLabel(patient)} / {patient.gender}
               </td>
               <th>Phone</th>
               <td>{patient.phone || "—"}</td>

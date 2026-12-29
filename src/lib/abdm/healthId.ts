@@ -26,6 +26,9 @@ export interface AbhaApplyPatch {
   name?: string;
   gender?: string;
   dob?: string;
+  /** Set with a date of birth, to clear any age recorded before it. */
+  ageYears?: number | null;
+  ageAsOf?: string;
   phone?: string;
   address?: string;
   demo?: boolean;

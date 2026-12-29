@@ -35,6 +35,13 @@ export interface Patient {
   pmjayVerifiedAt?: number;
   /** Date and time of admission, "YYYY-MM-DDTHH:mm" (optional). */
   admittedAt?: string;
+  /**
+   * Age in years, used when the date of birth is not known (dob is then "").
+   * Read it with patientAgeYears(), which uses the date of birth when there is one.
+   */
+  ageYears?: number | null;
+  /** The day `ageYears` was recorded (YYYY-MM-DD). */
+  ageAsOf?: string;
   createdAt: number;
 }
 
