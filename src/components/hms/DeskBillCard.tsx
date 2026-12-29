@@ -288,9 +288,9 @@ export function DeskBillCard() {
 
   let status: string;
   if (draft.id) {
-    status = problem ? `Not saved: ${problem}` : `Saved. Edits save automatically.`;
+    status = problem ? `Not saved: ${problem}` : "Saved · edits save automatically";
   } else {
-    status = "Draft. Press Save bill to give it a number. The draft stays on this device.";
+    status = problem ? `Draft · ${problem}` : "Draft · press Save bill to number it";
   }
 
   return (
@@ -320,7 +320,7 @@ export function DeskBillCard() {
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
         <Field label="Name on bill" required>
           <Input
             value={draft.patientName}
@@ -328,12 +328,6 @@ export function DeskBillCard() {
             placeholder="As it should print on the bill"
           />
         </Field>
-        <Field label="Bill date" required>
-          <Input type="date" value={draft.date} onChange={(e) => patch({ date: e.target.value })} />
-        </Field>
-      </div>
-
-      <div className="mt-3 grid gap-3 md:grid-cols-3">
         <Field label="Gender" required>
           <Select value={draft.gender} onChange={(e) => patch({ gender: e.target.value })}>
             <option value="">Choose…</option>
@@ -357,39 +351,14 @@ export function DeskBillCard() {
             type="number"
             min={0}
             max={130}
-            placeholder="If no date of birth"
+            placeholder="or age"
             value={draft.age === null ? "" : String(draft.age)}
             onChange={(e) => patch({ age: e.target.value === "" ? null : Number(e.target.value) })}
           />
         </Field>
-      </div>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Enter the date of birth or the age. One of them is enough; the date of birth is kept when
-        both are given. Name, gender and date of birth (or age) are saved as the patient.
-      </p>
-
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
-        <Field label="Payment mode">
-          <Select
-            value={draft.paymentMode}
-            onChange={(e) => patch({ paymentMode: e.target.value })}
-          >
-            {BILL_PAYMENT_MODES.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </Select>
+        <Field label="Bill date" required>
+          <Input type="date" value={draft.date} onChange={(e) => patch({ date: e.target.value })} />
         </Field>
-        {draft.paymentMode === "UPI" ? (
-          <Field label="UTR number">
-            <Input
-              value={draft.utr}
-              onChange={(e) => patch({ utr: e.target.value })}
-              placeholder="UTR from the UPI payment"
-            />
-          </Field>
-        ) : null}
       </div>
 
       <div className="mt-4 space-y-2">
@@ -448,10 +417,11 @@ export function DeskBillCard() {
         </Button>
       </div>
 
-      <div className="mt-4 grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end">
-        <div className="grid grid-cols-2 gap-3">
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end gap-3">
           <Field label="Discount (₹)">
             <Input
+              className="w-28"
               type="number"
               min="0"
               step="0.01"
@@ -461,6 +431,7 @@ export function DeskBillCard() {
           </Field>
           <Field label="Tax (₹)">
             <Input
+              className="w-28"
               type="number"
               min="0"
               step="0.01"
@@ -468,17 +439,41 @@ export function DeskBillCard() {
               onChange={(e) => patch({ tax: toAmount(e.target.value) })}
             />
           </Field>
+          <Field label="Payment mode">
+            <Select
+              className="w-40"
+              value={draft.paymentMode}
+              onChange={(e) => patch({ paymentMode: e.target.value })}
+            >
+              {BILL_PAYMENT_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {draft.paymentMode === "UPI" ? (
+            <Field label="UTR number">
+              <Input
+                className="w-52"
+                value={draft.utr}
+                onChange={(e) => patch({ utr: e.target.value })}
+                placeholder="From the UPI payment"
+              />
+            </Field>
+          ) : null}
         </div>
-        <div />
         <div className="text-right text-sm">
           <p className="text-muted-foreground">Subtotal {money(subtotal(draft.items))}</p>
           <p className="text-lg font-semibold">Total {money(total)}</p>
         </div>
       </div>
 
-      <div className="mt-5 rounded-md border border-border bg-muted/30 p-3">
-        <p className="mb-2 text-sm font-medium">Presets</p>
-        <div className="grid gap-2 md:grid-cols-[1fr_auto_auto] md:items-end">
+      <details className="mt-4 rounded-md border border-border bg-muted/30 p-3">
+        <summary className="cursor-pointer text-sm font-medium">
+          Presets {presets.length > 0 ? `(${presets.length})` : ""}
+        </summary>
+        <div className="mt-3 grid gap-2 md:grid-cols-[1fr_auto_auto] md:items-end">
           <Field label="Load a preset">
             <Select value={presetId} onChange={(e) => setPresetId(e.target.value)}>
               <option value="">Choose a preset…</option>
@@ -508,7 +503,7 @@ export function DeskBillCard() {
             Save preset
           </Button>
         </div>
-      </div>
+      </details>
 
       <div className="mt-5">
         <h4 className="mb-2 text-sm font-semibold text-muted-foreground">Recent quick bills</h4>
