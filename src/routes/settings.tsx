@@ -1,10 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Download, Plus, ShieldAlert, ShieldCheck, Upload } from "lucide-react";
+import { Download, FolderOpen, Plus, ShieldAlert, ShieldCheck, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { useHms } from "@/lib/hms/store";
 import { useSession } from "@/lib/hms/useSession";
 import { packState, unpackState } from "@/lib/hms/pack";
+import {
+  folderBackupSupported,
+  forgetFolder,
+  pickFolder,
+  rememberFolder,
+  saveFolderCopy,
+} from "@/lib/hms/local-folder";
 import { getPassphrase, setPassphrase } from "@/lib/hms/sync";
 import { hashPassword, newSaltHex } from "@/lib/hms/crypto";
 import { activeUsers, findUserByUsername, staffNameFor, userList } from "@/lib/hms/selectors";
@@ -701,6 +708,8 @@ function SettingsPage() {
         </div>
       </Card>
 
+      <LocalFolderCard />
+
       <Card className="space-y-2">
         <h2 className="flex items-center gap-2 font-semibold">
           ABDM integration (ABHA)
@@ -746,6 +755,118 @@ function SettingsPage() {
 function isRoomAddress(text: string): boolean {
   if (roomKeyOf(text) === null) return false;
   return (new URL(text.trim()).searchParams.get("token") ?? "") !== "";
+}
+
+/** A copy of the data kept in a folder on this computer (this device only). */
+function LocalFolderCard() {
+  const { settings, updateSettings, state } = useHms();
+  const [busy, setBusy] = useState(false);
+  const supported = folderBackupSupported();
+
+  // Must be called straight from the click: the browser only opens the folder
+  // dialog, and asks for permission, in response to a user action.
+  const choose = async () => {
+    setBusy(true);
+    try {
+      const handle = await pickFolder();
+      if (!handle) return;
+      await rememberFolder(handle);
+      updateSettings({ localFolderOn: true, localFolderName: handle.name, localFolderError: "" });
+      const ok = await saveFolderCopy(state, settings, true, updateSettings);
+      if (ok) toast.success(`Copy saved to "${handle.name}"`);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveNow = async () => {
+    setBusy(true);
+    const ok = await saveFolderCopy(state, settings, true, updateSettings);
+    setBusy(false);
+    if (ok) toast.success("Copy saved");
+  };
+
+  const turnOff = async () => {
+    await forgetFolder();
+    updateSettings({
+      localFolderOn: false,
+      localFolderName: "",
+      localFolderSavedAt: null,
+      localFolderError: "",
+    });
+    toast.success("Folder copy turned off. Files already in the folder are kept.");
+  };
+
+  const savedAt = settings.localFolderSavedAt
+    ? new Date(settings.localFolderSavedAt).toLocaleString("en-IN", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : null;
+
+  return (
+    <Card className="space-y-3">
+      <h2 className="flex items-center gap-2 font-semibold">
+        <FolderOpen className="h-4 w-4" /> Copy to a folder on this computer
+        {settings.localFolderOn ? (
+          <Badge tone="green">On</Badge>
+        ) : (
+          <Badge tone="neutral">Off</Badge>
+        )}
+      </h2>
+      {!supported ? (
+        <p className="text-sm text-muted-foreground">
+          This browser cannot save to a folder. Use Chrome or Edge on a computer, or use Export .keg
+          above.
+        </p>
+      ) : settings.localFolderOn ? (
+        <div className="space-y-1 text-sm">
+          <p>
+            Saving to folder <strong>{settings.localFolderName || "(chosen folder)"}</strong>
+            {savedAt ? `. Last saved ${savedAt}.` : ". Not saved yet."}
+          </p>
+          {settings.localFolderError ? (
+            <p className="font-medium text-destructive" role="alert">
+              {settings.localFolderError}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Off. Choose a folder to keep a copy of the data there. The copy is refreshed a few seconds
+          after each change.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {supported ? (
+          <Button onClick={choose} disabled={busy}>
+            <FolderOpen className="h-4 w-4" />{" "}
+            {settings.localFolderOn ? "Choose another folder" : "Choose folder"}
+          </Button>
+        ) : null}
+        {supported && settings.localFolderOn ? (
+          <>
+            <Button variant="outline" onClick={saveNow} disabled={busy}>
+              Save now
+            </Button>
+            <Button variant="outline" onClick={saveNow} disabled={busy}>
+              Allow access
+            </Button>
+            <Button variant="outline" onClick={turnOff} disabled={busy}>
+              Turn off
+            </Button>
+          </>
+        ) : null}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        One file, <code>kegh-hms-data.keg</code>, replaced on each save. It is the same format as
+        Export .keg and stays on this device; it is not synced. Unless encryption is on, the file
+        holds patient data unencrypted.
+      </p>
+    </Card>
+  );
 }
 
 function RealtimeCard() {

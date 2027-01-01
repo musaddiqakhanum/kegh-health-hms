@@ -1378,6 +1378,17 @@ export interface Settings {
   driveFolderId: string;
   lastSyncAt: number | null;
   lastSyncFileCount: number;
+  /**
+   * Keep a copy of the data in a folder on this computer, refreshed after edits.
+   * This device only. The folder itself is kept by the browser (see local-folder.ts).
+   */
+  localFolderOn: boolean;
+  /** Name of the chosen folder, for display. */
+  localFolderName: string;
+  /** When the folder copy was last written, or null. */
+  localFolderSavedAt: number | null;
+  /** Why the last folder copy failed, or "" when it did not. */
+  localFolderError: string;
 }
 
 export const emptyState = (): HmsState => ({
@@ -1442,4 +1453,8 @@ export const defaultSettings = (): Settings => ({
   driveFolderId: "",
   lastSyncAt: null,
   lastSyncFileCount: 0,
+  localFolderOn: false,
+  localFolderName: "",
+  localFolderSavedAt: null,
+  localFolderError: "",
 });

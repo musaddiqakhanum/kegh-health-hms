@@ -1,4 +1,4 @@
-import { createStore, get, set } from "idb-keyval";
+import { createStore, del, get, set } from "idb-keyval";
 import { emptyState, type HmsState } from "./types";
 import type { DeviceSnapshot } from "./sync-core";
 import { stripStateUserSecrets } from "./user-secrets";
@@ -41,5 +41,31 @@ export async function saveSyncSnapshot(roomKey: string, snapshot: DeviceSnapshot
     await set(`${SYNC_PREFIX}${roomKey}`, snapshot, store);
   } catch (err) {
     console.error("Failed to persist sync state", err);
+  }
+}
+
+const FOLDER_KEY = "local-folder";
+
+/**
+ * The folder chosen for the local copy. A browser folder handle is stored as is
+ * (IndexedDB keeps it); it is never synced.
+ */
+export async function loadFolderHandle<H>(): Promise<H | null> {
+  try {
+    return (await get<H>(FOLDER_KEY, store)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveFolderHandle<H>(handle: H): Promise<void> {
+  await set(FOLDER_KEY, handle, store);
+}
+
+export async function clearFolderHandle(): Promise<void> {
+  try {
+    await del(FOLDER_KEY, store);
+  } catch {
+    /* nothing stored */
   }
 }
