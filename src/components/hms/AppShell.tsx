@@ -11,6 +11,7 @@ import { activeUsers } from "@/lib/hms/selectors";
 import { navForRole } from "./nav";
 import { registerAppServiceWorker } from "@/lib/hms/register-sw";
 import { LoginScreen } from "./LoginScreen";
+import { LocalFolderSaver } from "./LocalFolderSaver";
 import { Badge, Button, Input } from "./ui";
 import { cn } from "@/lib/utils";
 import keghLogo from "@/assets/kegh-logo.png.asset.json";
@@ -353,6 +354,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           {children}
         </main>
+        <LocalFolderSaver />
       </div>
     </div>
   );
